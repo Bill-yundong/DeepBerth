@@ -6,15 +6,23 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "solid-js": "^1.8.15",
-    "idb": "^8.0.0"
+    "idb": "^8.0.0",
+    "solid-js": "^1.8.15"
   },
   "devDependencies": {
+    "@solidjs/testing-library": "^0.8.10",
+    "fake-indexeddb": "^6.2.5",
+    "happy-dom": "^20.9.0",
+    "jsdom": "^29.1.1",
     "typescript": "^5.2.2",
     "vite": "^5.2.0",
-    "vite-plugin-solid": "^2.10.2"
+    "vite-plugin-solid": "^2.10.2",
+    "vitest": "^2.1.8"
   }
 }
