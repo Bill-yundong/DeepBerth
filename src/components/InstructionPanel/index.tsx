@@ -1,4 +1,4 @@
-import { createMemo, For, createSignal, createEffect } from 'solid-js';
+import { createMemo, For, createSignal, createEffect, Show, Switch, Match } from 'solid-js';
 import { useInstructionStore, useEquipmentStore } from '../../store';
 import type { Instruction, InstructionStatus, PriorityLevel, InstructionType } from '../../types';
 import './InstructionPanel.css';
@@ -40,6 +40,7 @@ export default function InstructionPanel() {
   const [selectedStatus, setSelectedStatus] = createSignal<InstructionStatus | 'ALL'>('ALL');
 
   const filteredInstructions = createMemo(() => {
+    const _key = instructionStore.refreshKey();
     const status = selectedStatus();
     if (status === 'ALL') {
       return [
@@ -57,6 +58,7 @@ export default function InstructionPanel() {
   });
 
   const instructionStats = createMemo(() => {
+    const _key = instructionStore.refreshKey();
     return {
       pending: instructionStore.pendingCount(),
       active: instructionStore.activeCount(),
@@ -121,40 +123,6 @@ export default function InstructionPanel() {
       hour: '2-digit',
       minute: '2-digit',
     });
-  };
-
-  const getStatusAction = (instruction: Instruction) => {
-    switch (instruction.status) {
-      case 'PENDING':
-        return (
-          <button 
-            class="action-btn assign"
-            onClick={() => assignInstruction(instruction.id)}
-          >
-            分配设备
-          </button>
-        );
-      case 'ASSIGNED':
-        return (
-          <button 
-            class="action-btn start"
-            onClick={() => startInstruction(instruction.id)}
-          >
-            开始执行
-          </button>
-        );
-      case 'IN_PROGRESS':
-        return (
-          <button 
-            class="action-btn complete"
-            onClick={() => completeInstruction(instruction.id)}
-          >
-            完成
-          </button>
-        );
-      default:
-        return null;
-    }
   };
 
   return (
@@ -231,23 +199,23 @@ export default function InstructionPanel() {
                 <div class="detail-row">
                   <span class="detail-label">来源</span>
                   <span class="detail-value">{instruction.source.type}</span>
-                  {instruction.source.blockId && (
+                  <Show when={instruction.source.blockId}>
                     <span class="detail-sub">堆场: {instruction.source.blockId}</span>
-                  )}
+                  </Show>
                 </div>
                 <div class="detail-row">
                   <span class="detail-label">目的地</span>
                   <span class="detail-value">{instruction.destination.type}</span>
-                  {instruction.destination.blockId && (
+                  <Show when={instruction.destination.blockId}>
                     <span class="detail-sub">堆场: {instruction.destination.blockId}</span>
-                  )}
+                  </Show>
                 </div>
-                {instruction.assignedEquipment && (
+                <Show when={instruction.assignedEquipment}>
                   <div class="detail-row">
                     <span class="detail-label">执行设备</span>
                     <span class="detail-value equipment">{instruction.assignedEquipment}</span>
                   </div>
-                )}
+                </Show>
               </div>
               
               <div class="instruction-footer">
@@ -255,21 +223,46 @@ export default function InstructionPanel() {
                   创建于: {formatTime(instruction.createdTime)}
                 </span>
                 <div class="instruction-actions">
-                  {getStatusAction(instruction)}
+                  <Switch>
+                    <Match when={instruction.status === 'PENDING'}>
+                      <button 
+                        class="action-btn assign"
+                        onClick={() => assignInstruction(instruction.id)}
+                      >
+                        分配设备
+                      </button>
+                    </Match>
+                    <Match when={instruction.status === 'ASSIGNED'}>
+                      <button 
+                        class="action-btn start"
+                        onClick={() => startInstruction(instruction.id)}
+                      >
+                        开始执行
+                      </button>
+                    </Match>
+                    <Match when={instruction.status === 'IN_PROGRESS'}>
+                      <button 
+                        class="action-btn complete"
+                        onClick={() => completeInstruction(instruction.id)}
+                      >
+                        完成
+                      </button>
+                    </Match>
+                  </Switch>
                 </div>
               </div>
             </div>
           )}
         </For>
         
-        {filteredInstructions().length === 0 && (
+        <Show when={filteredInstructions().length === 0}>
           <div class="empty-state">
             <p>暂无指令数据</p>
             <button class="add-btn" onClick={addSampleInstruction}>
               添加模拟指令
             </button>
           </div>
-        )}
+        </Show>
       </div>
     </div>
   );

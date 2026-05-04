@@ -1,4 +1,4 @@
-import { createSignal, batch } from 'solid-js';
+import { createSignal, batch, createMemo } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import type { 
   Instruction, 
@@ -11,57 +11,40 @@ import type {
 } from '../types';
 
 interface InstructionStore {
-  instructions: Map<string, Instruction>;
-  instructionsByStatus: Map<InstructionStatus, Set<string>>;
-  instructionsByPriority: Map<PriorityLevel, Set<string>>;
-  instructionsByType: Map<InstructionType, Set<string>>;
-  instructionsByAssignee: Map<string, Set<string>>;
-  subInstructions: Map<string, SubInstruction>;
-  subInstructionsByParent: Map<string, Set<string>>;
+  instructions: Record<string, Instruction>;
 }
 
 const [instructionState, setInstructionState] = createStore<InstructionStore>({
-  instructions: new Map(),
-  instructionsByStatus: new Map([
-    ['PENDING', new Set()],
-    ['ASSIGNED', new Set()],
-    ['IN_PROGRESS', new Set()],
-    ['COMPLETED', new Set()],
-    ['CANCELLED', new Set()],
-    ['ERROR', new Set()],
-  ]),
-  instructionsByPriority: new Map([
-    ['LOW', new Set()],
-    ['NORMAL', new Set()],
-    ['HIGH', new Set()],
-    ['URGENT', new Set()],
-  ]),
-  instructionsByType: new Map([
-    ['LOAD', new Set()],
-    ['UNLOAD', new Set()],
-    ['TRANSFER', new Set()],
-    ['STORAGE', new Set()],
-    ['RETRIEVAL', new Set()],
-  ]),
-  instructionsByAssignee: new Map(),
-  subInstructions: new Map(),
-  subInstructionsByParent: new Map(),
+  instructions: {},
 });
 
-const [pendingCount, setPendingCount] = createSignal(0);
-const [activeCount, setActiveCount] = createSignal(0);
-const [completedCount, setCompletedCount] = createSignal(0);
-const [errorCount, setErrorCount] = createSignal(0);
+const [refreshKey, setRefreshKey] = createSignal(0);
 
-function updateDerivedCounts() {
-  setPendingCount(instructionState.instructionsByStatus.get('PENDING')?.size || 0);
-  setActiveCount(
-    (instructionState.instructionsByStatus.get('ASSIGNED')?.size || 0) +
-    (instructionState.instructionsByStatus.get('IN_PROGRESS')?.size || 0)
-  );
-  setCompletedCount(instructionState.instructionsByStatus.get('COMPLETED')?.size || 0);
-  setErrorCount(instructionState.instructionsByStatus.get('ERROR')?.size || 0);
+function triggerRefresh() {
+  setRefreshKey((k) => k + 1);
 }
+
+const pendingCount = createMemo(() => {
+  refreshKey();
+  return Object.values(instructionState.instructions).filter((i) => i.status === 'PENDING').length;
+});
+
+const activeCount = createMemo(() => {
+  refreshKey();
+  return Object.values(instructionState.instructions).filter(
+    (i) => i.status === 'ASSIGNED' || i.status === 'IN_PROGRESS'
+  ).length;
+});
+
+const completedCount = createMemo(() => {
+  refreshKey();
+  return Object.values(instructionState.instructions).filter((i) => i.status === 'COMPLETED').length;
+});
+
+const errorCount = createMemo(() => {
+  refreshKey();
+  return Object.values(instructionState.instructions).filter((i) => i.status === 'ERROR').length;
+});
 
 function generateInstructionId(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
@@ -99,75 +82,23 @@ export function createInstruction(
   batch(() => {
     setInstructionState(
       produce((state) => {
-        state.instructions.set(instruction.id, instruction);
-
-        const statusSet = state.instructionsByStatus.get(instruction.status);
-        if (statusSet) {
-          statusSet.add(instruction.id);
-        }
-
-        const prioritySet = state.instructionsByPriority.get(instruction.priority);
-        if (prioritySet) {
-          prioritySet.add(instruction.id);
-        }
-
-        const typeSet = state.instructionsByType.get(instruction.type);
-        if (typeSet) {
-          typeSet.add(instruction.id);
-        }
-
-        if (instruction.parentInstructionId) {
-          const parent = state.instructions.get(instruction.parentInstructionId);
-          if (parent) {
-            parent.childInstructions = parent.childInstructions || [];
-            parent.childInstructions.push(instruction.id);
-          }
-        }
+        state.instructions[instruction.id] = instruction;
       })
     );
-
-    updateDerivedCounts();
+    triggerRefresh();
   });
 
   return instruction;
 }
 
 export function updateInstruction(update: InstructionUpdate): void {
-  const instruction = instructionState.instructions.get(update.instructionId);
+  const instruction = instructionState.instructions[update.instructionId];
   if (!instruction) return;
 
   batch(() => {
     setInstructionState(
       produce((state) => {
-        if (update.status && update.status !== instruction.status) {
-          const oldStatusSet = state.instructionsByStatus.get(instruction.status);
-          if (oldStatusSet) {
-            oldStatusSet.delete(instruction.id);
-          }
-
-          const newStatusSet = state.instructionsByStatus.get(update.status);
-          if (newStatusSet) {
-            newStatusSet.add(instruction.id);
-          }
-        }
-
-        if (update.assignedEquipment) {
-          if (instruction.assignedEquipment) {
-            const oldAssigneeSet = state.instructionsByAssignee.get(instruction.assignedEquipment);
-            if (oldAssigneeSet) {
-              oldAssigneeSet.delete(instruction.id);
-            }
-          }
-
-          let newAssigneeSet = state.instructionsByAssignee.get(update.assignedEquipment);
-          if (!newAssigneeSet) {
-            newAssigneeSet = new Set();
-            state.instructionsByAssignee.set(update.assignedEquipment, newAssigneeSet);
-          }
-          newAssigneeSet.add(instruction.id);
-        }
-
-        const ins = state.instructions.get(instruction.id);
+        const ins = state.instructions[update.instructionId];
         if (ins) {
           if (update.status !== undefined) ins.status = update.status;
           if (update.assignedEquipment !== undefined) ins.assignedEquipment = update.assignedEquipment;
@@ -181,8 +112,7 @@ export function updateInstruction(update: InstructionUpdate): void {
         }
       })
     );
-
-    updateDerivedCounts();
+    triggerRefresh();
   });
 }
 
@@ -242,25 +172,22 @@ export function failInstruction(instructionId: string, updatedBy: SystemType, er
 }
 
 export function getInstruction(id: string): Instruction | undefined {
-  return instructionState.instructions.get(id);
+  refreshKey();
+  return instructionState.instructions[id];
 }
 
 export function getInstructionsByStatus(status: InstructionStatus): Instruction[] {
-  const ids = instructionState.instructionsByStatus.get(status);
-  if (!ids) return [];
-
-  return Array.from(ids)
-    .map((id) => instructionState.instructions.get(id))
-    .filter((ins): ins is Instruction => ins !== undefined);
+  refreshKey();
+  return Object.values(instructionState.instructions)
+    .filter((i) => i.status === status)
+    .sort((a, b) => b.createdTime - a.createdTime);
 }
 
 export function getInstructionsByAssignee(equipmentId: string): Instruction[] {
-  const ids = instructionState.instructionsByAssignee.get(equipmentId);
-  if (!ids) return [];
-
-  return Array.from(ids)
-    .map((id) => instructionState.instructions.get(id))
-    .filter((ins): ins is Instruction => ins !== undefined);
+  refreshKey();
+  return Object.values(instructionState.instructions).filter(
+    (i) => i.assignedEquipment === equipmentId
+  );
 }
 
 export function useInstructionStore() {
@@ -270,6 +197,7 @@ export function useInstructionStore() {
     activeCount,
     completedCount,
     errorCount,
+    refreshKey,
     createInstruction,
     updateInstruction,
     assignInstruction,

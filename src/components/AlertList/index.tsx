@@ -165,7 +165,7 @@ export default function AlertList() {
                 class={`alert-card ${alert.severity.toLowerCase()} ${alert.acknowledged ? 'acknowledged' : ''}`}
                 style={{
                   background: colors.bg,
-                  borderColor: colors.border,
+                  'border-color': colors.border,
                 }}
               >
                 <div class="alert-header">
@@ -180,7 +180,7 @@ export default function AlertList() {
                     <div class="alert-severity">
                       <span 
                         class="severity-badge"
-                        style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}
+                        style={{ background: colors.bg, color: colors.text, 'border-color': colors.border }}
                       >
                         {SEVERITY_NAMES[alert.severity]}
                       </span>
